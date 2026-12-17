@@ -39,7 +39,9 @@ public sealed class AccountIdentityAccessTests
         using var verifier = Verifier(rsa);
         var now = DateTimeOffset.UtcNow;
         var token = Token(rsa, "player_profile", now, now.AddMinutes(5));
-        Assert.False(verifier.TryVerify(token[..^1] + (token[^1] == 'a' ? 'b' : 'a'), now, out _));
+        var parts = token.Split('.');
+        parts[1] = (parts[1][0] == 'e' ? 'f' : 'e') + parts[1][1..];
+        Assert.False(verifier.TryVerify(string.Join('.', parts), now, out _));
     }
 
     [Fact]
