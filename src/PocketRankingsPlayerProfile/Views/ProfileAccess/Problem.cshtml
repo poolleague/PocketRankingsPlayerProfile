@@ -1,0 +1,9 @@
+@model string
+@{ ViewData["Title"] = "Account access"; }
+<section class="page-heading narrow">
+    <p class="eyebrow">ACCOUNT ACCESS</p>
+    <h1>We could not complete sign-in</h1>
+    <p role="alert">@Model</p>
+    <a class="button" asp-controller="ProfileAccess" asp-action="Start">Try again</a>
+    <a class="button secondary" asp-controller="Players" asp-action="Index">Browse players</a>
+</section>

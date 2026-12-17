@@ -9,13 +9,14 @@
 - [x] Isolated PostgreSQL/Docker definitions and CI validation
 - [x] Disabled-by-default signed Account privacy receiver and replay-resistant receipt contract
 - [ ] Owner-provided brand symbol and final trademark review
-- [ ] Account sign-in and verified `PersonId` handshake
+- [x] Disabled-by-default Account sign-in and verified `PersonId` handshake
 - [ ] Approve exact private receiver destination, Account key distribution/rotation, and explicit receiver activation
 - [ ] Implement and validate Account acknowledgements, retries/dead-letter handling, and operational alerts
 - [ ] Signed League/Tournament event contracts and producers
 - [ ] Supported inbox-to-result/achievement projections
 - [ ] Production privacy/retention/moderation policy approval
 - [ ] Production infrastructure, secrets, backups, monitoring, and restore drill
+- [ ] Durable encrypted Data Protection key ring and approved persistent Account signing/public keys
 - [ ] Full responsive/accessibility/security/load release gate
 - [ ] DNS and TLS
 - [ ] Production deployment and authenticated smoke verification

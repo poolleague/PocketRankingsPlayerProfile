@@ -76,6 +76,31 @@ public sealed class DevelopmentPlayerProfileStore : IPlayerProfileStore
         lock (sync) return Task.FromResult(profiles.GetValueOrDefault(id));
     }
 
+    // Resolves only Account's durable PersonId; display names never participate in ownership.
+    public Task<PlayerProfile?> FindByPersonIdAsync(Guid personId, CancellationToken cancellationToken)
+    {
+        lock (sync) return Task.FromResult(profiles.Values.SingleOrDefault(profile => profile.PersonId == personId));
+    }
+
+    // Creates the signed-in player's draft without asserting any League or Tournament source identity.
+    public Task<Guid> CreateClaimedProfileAsync(Guid personId, string displayName, CancellationToken cancellationToken)
+    {
+        lock (sync)
+        {
+            var existing = profiles.Values.SingleOrDefault(profile => profile.PersonId == personId);
+            if (existing is not null) return Task.FromResult(existing.Id);
+            var id = Guid.NewGuid();
+            var now = DateTimeOffset.UtcNow;
+            var baseSlug = ProfileSlug.FromDisplayName(displayName);
+            var suffix = 2;
+            var slug = baseSlug;
+            while (profiles.Values.Any(profile => string.Equals(profile.Slug, slug, StringComparison.OrdinalIgnoreCase))) slug = $"{baseSlug}-{suffix++}";
+            profiles[id] = new PlayerProfile(id, Guid.NewGuid(), personId, slug, displayName.Trim(), "", "", "", "", "", "US", "8-ball", ProfileStatus.Draft, now, now, [], [], [], []);
+            RecordAudit(id, "account_identity_claimed", "player", "Profile created from verified Account identity");
+            return Task.FromResult(id);
+        }
+    }
+
     // Limits updates to biography fields and never permits this form to claim a PersonId or verified source link.
     public Task UpdateProfileAsync(Guid id, EditProfileInput input, string actor, CancellationToken cancellationToken)
     {

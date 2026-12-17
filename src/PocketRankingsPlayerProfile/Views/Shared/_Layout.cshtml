@@ -23,9 +23,13 @@
             @if (User.Identity?.IsAuthenticated == true)
             {
                 <span>@User.Identity.Name</span>
-                <form asp-controller="DevelopmentAccess" asp-action="SignOutCurrent" method="post"><button class="link-button">Sign out</button></form>
+                <form asp-controller="ProfileAccess" asp-action="SignOutCurrent" method="post"><button class="link-button">Sign out</button></form>
             }
-            else { <a href="/development/access">Sign in</a> }
+            else
+            {
+                <a href="/access/start">Sign in</a>
+                @if (Context.RequestServices.GetRequiredService<IWebHostEnvironment>().IsDevelopment()) { <a href="/development/access">Demo access</a> }
+            }
         </div>
     </header>
     <main id="main">@RenderBody()</main>

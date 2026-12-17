@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /source
 COPY PocketRankingsPlayerProfile.slnx ./
+COPY THIRD-PARTY-NOTICES.txt ./
 COPY src/PocketRankingsPlayerProfile/PocketRankingsPlayerProfile.csproj src/PocketRankingsPlayerProfile/
 RUN dotnet restore src/PocketRankingsPlayerProfile/PocketRankingsPlayerProfile.csproj
 COPY src/PocketRankingsPlayerProfile/ src/PocketRankingsPlayerProfile/

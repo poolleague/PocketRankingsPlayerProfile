@@ -1,12 +1,12 @@
 # Current release handoff
 
-Verified date: 2026-09-15
+Verified date: 2026-12-17
 
 ## Repository state
 
 - Product: Pocket Rankings Player Profile only.
-- Working branch: `codex/player-data-privacy`.
-- Version: `0.3.0-development`.
+- Working branch: `codex/account-player-profile-handoff`.
+- Version: `0.4.0-development`.
 - No Production deployment, DNS record, tag, or GitHub Release exists.
 - League and Tournament repositories were not changed by this phase.
 
@@ -23,10 +23,12 @@ Verified date: 2026-09-15
 - Isolated PostgreSQL schema, Docker network/database/volume, and Development fixtures.
 - Complete Account-directed profile erasure, idempotent non-identifying receipts, and keyed rejection of future data for opted-out people.
 - Disabled-by-default `/internal/privacy/player-data-erasure` receiver with local verification of the approved short-lived Account signature and exact Player Profile installation binding.
+- Disabled-by-default Account sign-in with fixed Account origin, strict correlation cookie, locally verified RS256 issuer/audience/time claims, atomic one-time receipt, verified `PersonId` profile creation/reuse, and revocable product-local session.
+- Account handoffs contain only `PersonId`, display name, audience, issuance/expiry, and token ID; Player Profile never receives email or credentials.
 
 ## Intentionally deferred
 
-- Account authentication and the signed verification handshake that assigns `PersonId`.
+- Production activation of Account authentication, durable encrypted ASP.NET Data Protection keys, and approved persistent Account signing/public-key distribution.
 - Live Account dispatch, acknowledgement persistence, retries/dead-letter handling, and operational alerting. The receiver exists but remains fail-closed unless explicitly enabled with an approved Account public key and installation key.
 - League/Tournament producer changes and live event delivery.
 - A supported handler that converts accepted inbox payloads into result/achievement rows. The inbox currently deduplicates and stages safely.
@@ -35,14 +37,16 @@ Verified date: 2026-09-15
 
 ## Next safe phase
 
-Define and approve signed Account/source verification and event authentication, then implement producers in their respective repositories with those owners. Do not infer identity from names or copy source databases.
+Define and approve signed Tournament source events and registration identity consumption, then implement the isolated Tournament producer/consumer phase. League remains story-only while its separate agent is active. Do not infer identity from names or copy source databases.
 
 ## Validation evidence
 
 - Release build: passed with zero warnings.
-- Release build and automated tests: 21 passed, zero failed, including disabled-receiver, wrong-audience, wrong-installation, and expired-token rejection.
+- Release build and automated tests: 28 passed, zero failed, including identity signature/audience/expiry/tamper/correlation/replay/session-revocation negatives and the prior privacy suite.
 - Known-vulnerability scan: no vulnerable packages reported by configured NuGet sources.
 - Browser smoke: directory, public profile, source provenance, and Development access page rendered successfully.
 - Security response: CSP and `Referrer-Policy: no-referrer` verified locally.
 - Docker Compose rendering: passed with isolated Player Profile resources and loopback binding.
-- Docker image/runtime verification: unavailable because this desktop session could not access the Docker engine API; do not represent the container as runtime-validated.
+- Docker image/runtime verification: passed after correcting the previously untested notices-file copy and adding PostgreSQL health-gated startup.
+- Disposable isolated PostgreSQL stacks proved Account login 302, fixed connect form 200, Player Profile callback 302, authorized management 200, one profile reused across two handoffs, migrations 1–3, hashed receipts/sessions, and data survival after recreate. All test stacks, volumes, and RSA files were removed.
+- Known launch warnings: Production still needs a durable encrypted Data Protection key ring and approved persistent signing/public keys. The minimal runtime image emits a non-fatal missing optional GSSAPI library warning; password-authenticated PostgreSQL remained healthy, but deployment should either install/document the library or explicitly validate the final connection configuration.

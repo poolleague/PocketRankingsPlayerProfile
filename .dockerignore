@@ -2,5 +2,6 @@
 **/obj
 .git
 .env
+.tmp-*
 docs
 tests
