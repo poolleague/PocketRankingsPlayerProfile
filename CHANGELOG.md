@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0-development — 2026-12-17
+
+- Added fixed-origin Account sign-in with correlation validation and local RS256 issuer/audience/time verification.
+- Added atomic one-time handoff receipts, verified `PersonId` profile creation/reuse, and revocable product-local sessions.
+- Kept email, Account credentials, and raw handoff/session values out of the Player Profile database.
+- Added PostgreSQL migration 003, Docker database readiness gating, isolated test resource overrides, and a missing notices-file image fix.
+- Expanded the Release suite from 21 to 28 tests and proved the complete Account-to-Player-Profile flow in disposable isolated stacks.
+
 ## 0.3.0-development — 2026-09-15
 
 - Added a disabled-by-default internal privacy receiver for Account-signed erasure directives.

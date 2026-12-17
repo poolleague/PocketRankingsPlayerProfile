@@ -9,23 +9,34 @@ services:
     volumes: [player-profile-postgres:/var/lib/postgresql/data]
     networks: [player-profile-private]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-player_profile} -d ${POSTGRES_DB:-player_profile}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
   player-profile-web:
     build: { context: . }
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__PlayerProfile: Host=player-profile-db;Port=5432;Database=player_profile;Username=player_profile;Password=${PLAYER_PROFILE_POSTGRES_PASSWORD}
       Privacy__SuppressionHashKey: ${PLAYER_PROFILE_PRIVACY_SUPPRESSION_KEY:?Set PLAYER_PROFILE_PRIVACY_SUPPRESSION_KEY}
       PrivacyReceiver__Enabled: ${PLAYER_PROFILE_PRIVACY_RECEIVER_ENABLED:-false}
       Installation__Key: ${PLAYER_PROFILE_INSTALLATION_KEY:-}
       AccountIdentity__PublicKeyPem: ${PLAYER_PROFILE_ACCOUNT_PUBLIC_KEY_PEM:-}
+      AccountSignIn__Enabled: ${PLAYER_PROFILE_ACCOUNT_SIGN_IN_ENABLED:-false}
+      AccountSignIn__Origin: ${PLAYER_PROFILE_ACCOUNT_ORIGIN:-}
+      AccountSignIn__PublicKeyPem: ${PLAYER_PROFILE_ACCOUNT_SIGN_IN_PUBLIC_KEY_PEM:-}
+      Security__FoundationHashKey: ${PLAYER_PROFILE_SECURITY_FOUNDATION_HASH_KEY:-}
     ports: ["127.0.0.1:${PLAYER_PROFILE_HTTP_PORT:-5190}:8080"]
-    depends_on: [player-profile-db]
+    depends_on:
+      player-profile-db:
+        condition: service_healthy
     networks: [player-profile-private]
     restart: unless-stopped
 networks:
   player-profile-private:
-    name: pocketrankings-player-profile-private
+    name: ${PLAYER_PROFILE_NETWORK_NAME:-pocketrankings-player-profile-private}
 volumes:
   player-profile-postgres:
-    name: pocketrankings-player-profile-postgres
+    name: ${PLAYER_PROFILE_VOLUME_NAME:-pocketrankings-player-profile-postgres}

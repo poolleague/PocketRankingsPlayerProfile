@@ -15,7 +15,7 @@ This repo inherits every rule in `PLATFORM_AGENTS.md` (`PocketRankingsPlatform` 
 
 ## Current implementation
 
-The first runtime foundation is implemented. Read `docs/CURRENT_RELEASE_HANDOFF.md` before changing code or proposing deployment.
+The runtime foundation and disabled-by-default signed Account identity handoff are implemented. Read `docs/CURRENT_RELEASE_HANDOFF.md` before changing code or proposing deployment. Public reads must remain operational when Account is unavailable; only starting a new signed-in session may depend on Account.
 
 ## Player data privacy
 
