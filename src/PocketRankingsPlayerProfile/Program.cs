@@ -52,11 +52,14 @@ if (accountSignInEnabled && (!Uri.TryCreate(builder.Configuration["AccountSignIn
 builder.Services.AddSingleton(new PrivacySuppressionHasher(privacyKey ?? "development-only-player-profile-privacy-key"));
 builder.Services.AddSingleton<PrivacyDirectiveVerifier>();
 builder.Services.AddSingleton<AccountIdentityHandoffVerifier>();
+builder.Services.AddSingleton<TournamentProjectionReceiverOptions>();
+builder.Services.AddSingleton<TournamentProjectionProofVerifier>();
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
     builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
     builder.Services.AddSingleton<IPlayerProfileStore, PostgresPlayerProfileStore>();
     builder.Services.AddSingleton<IProfileIdentityStore, PostgresProfileIdentityStore>();
+    builder.Services.AddSingleton<ITournamentProjectionSourceStore, PostgresTournamentProjectionSourceStore>();
     builder.Services.AddSingleton<PostgresSchemaInitializer>();
 }
 else
@@ -65,10 +68,13 @@ else
     builder.Services.AddSingleton<DevelopmentPlayerProfileStore>();
     builder.Services.AddSingleton<IPlayerProfileStore>(services => services.GetRequiredService<DevelopmentPlayerProfileStore>());
     builder.Services.AddSingleton<IProfileIdentityStore, DevelopmentProfileIdentityStore>();
+    builder.Services.AddSingleton<ITournamentProjectionSourceStore, DisabledTournamentProjectionSourceStore>();
 }
 builder.Services.AddSingleton<ProfileIdentityAccessService>();
 
 var app = builder.Build();
+if (app.Services.GetRequiredService<TournamentProjectionReceiverOptions>().Enabled && string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Tournament projection receiving requires the isolated Player Profile PostgreSQL database.");
 if (app.Services.GetService<PostgresSchemaInitializer>() is { } schema) await schema.InitializeAsync(app.Lifetime.ApplicationStopping);
 
 if (!app.Environment.IsDevelopment())

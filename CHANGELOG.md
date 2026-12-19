@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-development — 2026-12-18
+
+- Added a disabled-by-default Tournament `player.result.upsert` v1 receiver with per-installation public-key lookup and body-bound RS256 verification.
+- Stages exact Account `PersonId` events until verified sign-in, then replays them without matching names or copying contact data.
+- Projects verified Tournament source links and revisioned results through migration 004 while preserving privacy suppression and idempotency.
+- Added signature, body/tenant/expiry negatives and staged-replay coverage. Production, DNS, live keys, and League remain unchanged.
+
 ## 0.4.0-development — 2026-12-17
 
 - Added fixed-origin Account sign-in with correlation validation and local RS256 issuer/audience/time verification.

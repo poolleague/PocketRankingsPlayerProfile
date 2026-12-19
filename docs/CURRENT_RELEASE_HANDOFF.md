@@ -1,14 +1,14 @@
 # Current release handoff
 
-Verified date: 2026-12-17
+Verified date: 2026-12-18
 
 ## Repository state
 
 - Product: Pocket Rankings Player Profile only.
-- Working branch: `codex/account-player-profile-handoff`.
-- Version: `0.4.0-development`.
+- Working branch: `codex/tournament-result-projection` (stacked on `codex/account-player-profile-handoff`).
+- Version: `0.5.0-development`.
 - No Production deployment, DNS record, tag, or GitHub Release exists.
-- League and Tournament repositories were not changed by this phase.
+- League was not changed. Tournament producer work is isolated on its separately approved `codex/player-profile-projection-v1` branch.
 
 ## Implemented
 
@@ -25,24 +25,40 @@ Verified date: 2026-12-17
 - Disabled-by-default `/internal/privacy/player-data-erasure` receiver with local verification of the approved short-lived Account signature and exact Player Profile installation binding.
 - Disabled-by-default Account sign-in with fixed Account origin, strict correlation cookie, locally verified RS256 issuer/audience/time claims, atomic one-time receipt, verified `PersonId` profile creation/reuse, and revocable product-local session.
 - Account handoffs contain only `PersonId`, display name, audience, issuance/expiry, and token ID; Player Profile never receives email or credentials.
+- Disabled-by-default Tournament result receiver with registered per-installation public keys, body-bound five-minute RS256 proofs, strict bounded payload validation, and exact event idempotency.
+- Exact-PersonId staging before verified Account sign-in, automatic replay after sign-in, verified Tournament source-link creation, and monotonic source-revision result projection. Names and contacts never establish identity.
 
 ## Intentionally deferred
 
 - Production activation of Account authentication, durable encrypted ASP.NET Data Protection keys, and approved persistent Account signing/public-key distribution.
 - Live Account dispatch, acknowledgement persistence, retries/dead-letter handling, and operational alerting. The receiver exists but remains fail-closed unless explicitly enabled with an approved Account public key and installation key.
-- League/Tournament producer changes and live event delivery.
-- A supported handler that converts accepted inbox payloads into result/achievement rows. The inbox currently deduplicates and stages safely.
+- Live Tournament activation, source/key registration, durable key rotation operations, private routing, monitoring, and Production delivery.
+- League event contracts/producers and other result/achievement event families.
 - Community endorser workflow, moderation tooling, player photo upload, and owner-provided launch symbol.
 - Production infrastructure, secrets, backups, DNS, monitoring, and deployment certification.
 
 ## Next safe phase
 
-Define and approve signed Tournament source events and registration identity consumption, then implement the isolated Tournament producer/consumer phase. League remains story-only while its separate agent is active. Do not infer identity from names or copy source databases.
+Review the stacked draft candidate and its validation, then plan the separately approved live source/key and private routing activation. Complete the full deployment checklist before Production. League remains story-only.
 
 ## Validation evidence
 
 - Release build: passed with zero warnings.
-- Release build and automated tests: 28 passed, zero failed, including identity signature/audience/expiry/tamper/correlation/replay/session-revocation negatives and the prior privacy suite.
+- Release build and automated tests: 34 passed, zero failed, including Account identity negatives, prior privacy coverage, Tournament body/tenant/expiry signature negatives, schema privacy, exact-PersonId staging/replay, identity conflicts, and malformed required payload fields.
+- Version 0.5.0 isolated PostgreSQL 16 validation: migrations 001–004 applied
+  and reapplied. Signed events applied to verified accounts, a tampered body
+  returned 401, and an unmatched third-place result staged until a verified
+  Account sign-in automatically applied it. Owner requeue produced no duplicate
+  result. The final 250-event run applied all 250, zero failed, in 125.7 seconds,
+  with a maximum sampled directory response of 85 ms while Tournament readiness
+  was at most 5 ms.
+- Protected custom-format database backup (mode 0600) restored to a separately
+  named disposable database, including the migration ledger and projected results.
+- Browser: 390px directory and Help had no horizontal overflow. Keyboard
+  skip navigation moves focus to main content. After correcting the initial
+  contrast, accessible-name and missing-icon findings, the Profile public
+  directory scored 100 in Performance, Accessibility, Best Practices and SEO
+  on the local Lighthouse audit, including the final rebuilt candidate.
 - Known-vulnerability scan: no vulnerable packages reported by configured NuGet sources.
 - Browser smoke: directory, public profile, source provenance, and Development access page rendered successfully.
 - Security response: CSP and `Referrer-Policy: no-referrer` verified locally.

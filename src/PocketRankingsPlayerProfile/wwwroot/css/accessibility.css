@@ -1,0 +1,5 @@
+/* Keeps the compact section eyebrow above WCAG AA contrast on the paper background. */
+.eyebrow { color: #3f705a; }
+
+/* The dark hero has its own approved high-contrast accent. */
+.hero .eyebrow { color: var(--lime); }
