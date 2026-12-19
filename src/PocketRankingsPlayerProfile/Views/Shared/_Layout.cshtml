@@ -3,13 +3,16 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Pocket Rankings celebrates community pool players with clearly sourced League, Tournament, community, and player-reported results." />
     <title>@ViewData["Title"] - Pocket Rankings Player Profile</title>
+    <link rel="icon" type="image/svg+xml" href="~/favicon.svg" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/accessibility.css" asp-append-version="true" />
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
-        <a class="brand" asp-controller="Players" asp-action="Index" aria-label="Pocket Rankings Player Profile home">
+        <a class="brand" asp-controller="Players" asp-action="Index">
             <span class="brand-mark" aria-hidden="true">PR</span>
             <span><strong>Pocket Rankings</strong><small>Player Profile</small></span>
         </a>
@@ -32,7 +35,7 @@
             }
         </div>
     </header>
-    <main id="main">@RenderBody()</main>
+    <main id="main" tabindex="-1">@RenderBody()</main>
     <footer><span>Built for local pool communities.</span><a asp-controller="Home" asp-action="Privacy">Privacy</a></footer>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)

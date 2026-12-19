@@ -9,8 +9,20 @@ dotnet list src/PocketRankingsPlayerProfile/PocketRankingsPlayerProfile.csproj p
 docker compose --env-file .env.example config
 ```
 
-Current automated coverage checks verified-stat filtering, zero totals, unsafe Facebook/X URLs, tracking removal, slug safety, public draft exclusion, forced player-reported provenance, pending-link isolation, event idempotency, complete profile erasure, repeated-request idempotency, future-event privacy suppression, required schema safeguards, signed privacy directives, and Account identity signature/audience/expiry/tamper/correlation/replay/session-revocation behavior. The 0.4.0 suite passes 28 tests.
+Current automated coverage checks verified-stat filtering, zero totals, unsafe Facebook/X URLs, tracking removal, slug safety, public draft exclusion, forced player-reported provenance, pending-link isolation, event idempotency, complete profile erasure, repeated-request idempotency, future-event privacy suppression, required schema safeguards, signed privacy directives, Account identity signature/audience/expiry/tamper/correlation/replay/session-revocation behavior, Tournament body/tenant/expiry signature negatives, schema privacy, exact-PersonId staging/replay, conflicting identities, and malformed required payload fields. The 0.5.0 suite passes 34 tests.
 
 The 2026-12-17 disposable integration used separate Account and Player Profile PostgreSQL stacks and a disposable RSA pair. It proved the complete fixed-origin handoff, first profile creation, repeat profile reuse, hashed receipts/sessions, authorized management, migrations 1–3, health-gated restart, and data survival. Containers, volumes, and keys were removed afterward.
 
-Before launch, add live dispatcher/acknowledgement/retry tests, event signature/replay tests, authorization negatives for every mutation, CSRF and security-header browser checks, keyboard/mobile/responsive checks, accessibility scan, Lighthouse, encrypted key persistence, backup/restore validation, load profiles, and the approved exact-candidate release gate.
+Version 0.5.0 disposable PostgreSQL validation applied and reapplied migration
+004, accepted the actual Tournament worker's signed deliveries, refused a
+tampered body, replayed a staged result at Account sign-in, and retained only
+one result on retry. A 250-event final run delivered and applied every event
+in 125.7 seconds, with a maximum sampled directory response of 85 ms.
+Protected backups restored successfully. At 390px the directory and Help had
+no horizontal overflow, and the corrected keyboard skip link focused main.
+The local public-directory Lighthouse audit scored 100 across Performance,
+Accessibility, Best Practices and SEO.
+
+Before launch, complete the full authorization, CSRF, security-header,
+responsive, accessibility, load, encrypted key persistence, approved
+deployment recovery, and exact-candidate release checklist.

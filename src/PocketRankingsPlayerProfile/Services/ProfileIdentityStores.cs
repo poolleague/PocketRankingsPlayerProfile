@@ -56,7 +56,9 @@ public sealed class PostgresProfileIdentityStore(NpgsqlDataSource dataSource, Pr
     public async Task<ProfileIdentityClaimResult> ClaimIdentityAsync(AccountIdentityClaim claim, string jtiHash, string sessionHash, DateTimeOffset now, DateTimeOffset sessionExpiresAt, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        // Share the person lock with projection/erasure so a sign-in cannot miss a concurrently staged result.
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await PostgresPlayerProfileStore.LockProjectionPersonAsync(connection, transaction, claim.PersonId, cancellationToken);
 
         await using (var replay = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM profile.identity_handoff_receipts WHERE jti_hash=@hash)", connection, transaction))
         {

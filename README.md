@@ -12,6 +12,7 @@ An amateur-first home for pool-player biographies, informal accomplishments, and
 - PostgreSQL schema and isolated Docker stack; deterministic in-memory fixtures for local development.
 - Irreversible Account-directed profile erasure with keyed future-data suppression and non-identifying receipts.
 - Disabled-by-default Account sign-in that verifies a short-lived signed identity proof locally, consumes it once, and establishes a revocable product-local session without copying email or credentials.
+- Disabled-by-default Tournament result ingestion that verifies a per-installation public key, stages exact `PersonId` events until Account sign-in, and projects verified source links/results without name matching.
 
 ## Run locally
 
@@ -29,9 +30,9 @@ Development uses fictional in-memory data when no database connection is configu
 - `src/PocketRankingsPlayerProfile/Services/AccountIdentityAccess.cs` — Account proof validation and local session policy
 - `src/PocketRankingsPlayerProfile/Services/ProfileIdentityStores.cs` — in-memory and PostgreSQL identity/session persistence
 - `docs/CURRENT_RELEASE_HANDOFF.md` — verified current state and remaining launch work
-- `docs/CROSS_PRODUCT_CONTRACT.md` — future League/Tournament event boundary
+- `docs/CROSS_PRODUCT_CONTRACT.md` — implemented Tournament result boundary and deferred event families
 - `docs/AUTHORIZATION_AND_HISTORY.md` — permissions, identity, and retention
 - `docs/THIRD_PARTY_AND_ORIGINALITY.md` — licensing and design-risk record
 - `docs/PLAYER_DATA_PRIVACY.md` — irreversible opt-out behavior, suppression, and restore rules
 
-No Production deployment, DNS, real key activation, or League/Tournament producer change is included in this foundation.
+No Production deployment, DNS, real key activation, or League change is included in this development phase.

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using PocketRankingsPlayerProfile.Models;
 using PocketRankingsPlayerProfile.Services;
 
@@ -47,12 +48,13 @@ public sealed class AccountIdentityAccessTests
     [Fact]
     public async Task DevelopmentIdentityStoreRejectsReplayAndRevokedSession()
     {
-        var store = new DevelopmentProfileIdentityStore(new DevelopmentPlayerProfileStore());
+        var profiles = new DevelopmentPlayerProfileStore();
+        var store = new DevelopmentProfileIdentityStore(profiles);
         var configuration = Configuration(new Dictionary<string, string?>
         {
             ["Security:FoundationHashKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
         });
-        var access = new ProfileIdentityAccessService(store, configuration);
+        var access = new ProfileIdentityAccessService(store, profiles, NullLogger<ProfileIdentityAccessService>.Instance, configuration);
         var now = DateTimeOffset.UtcNow;
         var claim = new AccountIdentityClaim(Guid.NewGuid(), Guid.NewGuid(), "Fictional Player", now, now.AddMinutes(5));
 
@@ -69,7 +71,8 @@ public sealed class AccountIdentityAccessTests
     [Fact]
     public void CorrelationRequiresExactSecret()
     {
-        var access = new ProfileIdentityAccessService(new DevelopmentProfileIdentityStore(new DevelopmentPlayerProfileStore()), Configuration(new Dictionary<string, string?>
+        var profiles = new DevelopmentPlayerProfileStore();
+        var access = new ProfileIdentityAccessService(new DevelopmentProfileIdentityStore(profiles), profiles, NullLogger<ProfileIdentityAccessService>.Instance, Configuration(new Dictionary<string, string?>
         {
             ["Security:FoundationHashKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
         }));

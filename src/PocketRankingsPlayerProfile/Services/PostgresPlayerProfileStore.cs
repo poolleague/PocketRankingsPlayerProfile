@@ -129,11 +129,197 @@ public sealed class PostgresPlayerProfileStore(NpgsqlDataSource dataSource, Priv
         return inserted == 0 ? new(false, true, "duplicate", null) : new(false, false, profileId is null ? outcome : "accepted_for_projection", profileId);
     }
 
+    // Applies one authenticated Tournament result or stages it until the exact Account PersonId owns a local profile.
+    public Task<ProjectionApplyResult> ApplyTournamentResultAsync(Guid authenticatedSourceId, string authenticationKeyId, TournamentResultProjectionEnvelope projectionEvent, string payloadJson, CancellationToken cancellationToken) =>
+        ApplyTournamentResultCoreAsync(authenticatedSourceId, authenticationKeyId, projectionEvent, payloadJson, false, cancellationToken);
+
+    // Replays only previously authenticated rows for this PersonId after Account creates or reuses the profile.
+    public async Task<int> ReprocessTournamentResultsAsync(Guid personId, CancellationToken cancellationToken)
+    {
+        var rows = new List<(Guid SourceId, string KeyId, TournamentResultProjectionEnvelope Event, string Payload)>();
+        await using (var command = dataSource.CreateCommand("""
+            SELECT inbox.authenticated_source_id,inbox.authentication_key_id,inbox.event_id,inbox.tenant_key,
+              inbox.source_entity_id,inbox.person_id,inbox.occurred_at,inbox.payload::text
+            FROM profile.integration_inbox inbox
+            WHERE inbox.processing_status='staged_unmatched' AND inbox.event_type='player.result.upsert'
+              AND inbox.schema_version=1 AND inbox.source_product='tournament' AND inbox.person_id=@person
+              AND inbox.authenticated_source_id IS NOT NULL AND inbox.authentication_key_id IS NOT NULL
+            ORDER BY inbox.received_at
+            """))
+        {
+            command.Parameters.AddWithValue("person", personId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var payloadJson = reader.GetString(7);
+                var payload = JsonSerializer.Deserialize<TournamentResultProjectionPayload>(payloadJson, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (payload is null || !Guid.TryParse(reader.GetString(4), out var participantId)) continue;
+                rows.Add((reader.GetGuid(0), reader.GetString(1), new TournamentResultProjectionEnvelope(reader.GetGuid(2), "player.result.upsert", 1, "tournament", reader.GetString(3), participantId, reader.GetGuid(5), reader.GetFieldValue<DateTimeOffset>(6), payload), payloadJson));
+            }
+        }
+        var applied = 0;
+        foreach (var row in rows)
+        {
+            var result = await ApplyTournamentResultCoreAsync(row.SourceId, row.KeyId, row.Event, row.Payload, true, cancellationToken);
+            if (result.Applied) applied++;
+        }
+        return applied;
+    }
+
+    // Keeps inbox state, verified source linking, result revision, and audit evidence in one local transaction.
+    private async Task<ProjectionApplyResult> ApplyTournamentResultCoreAsync(Guid sourceId, string keyId, TournamentResultProjectionEnvelope projectionEvent, string payloadJson, bool existingInbox, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await LockProjectionPersonAsync(connection, transaction, projectionEvent.PersonId, cancellationToken);
+        // The event lock makes simultaneous retries idempotent even when their profile does not exist yet.
+        await using (var eventLock = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended(@event,1))", connection, transaction))
+        {
+            eventLock.Parameters.AddWithValue("event", projectionEvent.EventId.ToString());
+            await eventLock.ExecuteNonQueryAsync(cancellationToken);
+        }
+        if (!existingInbox)
+        {
+            await using var duplicate = new NpgsqlCommand("SELECT processing_status,profile_id,processing_reason FROM profile.integration_inbox WHERE event_id=@event", connection, transaction);
+            duplicate.Parameters.AddWithValue("event", projectionEvent.EventId);
+            await using var reader = await duplicate.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                Guid? profile = reader.IsDBNull(1) ? null : reader.GetGuid(1);
+                var outcome = reader.GetString(0) == "rejected" && !reader.IsDBNull(2) && reader.GetString(2) == "Verified source identity belongs to another profile"
+                    ? "identity_conflict" : "duplicate";
+                await reader.DisposeAsync(); await transaction.CommitAsync(cancellationToken);
+                return new(false, true, outcome, profile);
+            }
+        }
+        else
+        {
+            await using var pending = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM profile.integration_inbox WHERE event_id=@event AND processing_status='staged_unmatched')", connection, transaction);
+            pending.Parameters.AddWithValue("event", projectionEvent.EventId);
+            if (!(bool)(await pending.ExecuteScalarAsync(cancellationToken) ?? false))
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return new(false, true, "duplicate", null);
+            }
+        }
+        await using (var suppressed = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM profile.privacy_suppressions WHERE suppression_hash=@hash)", connection, transaction))
+        {
+            suppressed.Parameters.AddWithValue("hash", suppressionHasher.Hash(projectionEvent.PersonId));
+            if ((bool)(await suppressed.ExecuteScalarAsync(cancellationToken) ?? false)) { await transaction.CommitAsync(cancellationToken); return new(false, false, "suppressed_privacy", null); }
+        }
+        Guid? profileId;
+        await using (var match = new NpgsqlCommand("""
+            SELECT profile.profile_id FROM profile.player_profiles profile
+            WHERE profile.person_id=@person
+            LIMIT 1 FOR UPDATE
+            """, connection, transaction))
+        {
+            match.Parameters.AddWithValue("person", projectionEvent.PersonId);
+            profileId = (Guid?)await match.ExecuteScalarAsync(cancellationToken);
+        }
+        if (profileId is null)
+        {
+            if (!existingInbox)
+            {
+                await using var stage = new NpgsqlCommand("""
+                    INSERT INTO profile.integration_inbox(event_id,event_type,schema_version,source_product,tenant_key,source_entity_id,person_id,occurred_at,payload,processing_status,processing_reason,authenticated_source_id,authentication_key_id)
+                    VALUES(@event,'player.result.upsert',1,'tournament',@tenant,@entity,@person,@occurred,CAST(@payload AS jsonb),'staged_unmatched','Awaiting verified Account profile',@source,@key)
+                    """, connection, transaction);
+                AddInboxParameters(stage, sourceId, keyId, projectionEvent, payloadJson); await stage.ExecuteNonQueryAsync(cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return new(false, false, "staged_unmatched", null);
+        }
+        Guid? conflictingProfile;
+        await using (var conflict = new NpgsqlCommand("SELECT profile_id FROM profile.profile_source_links WHERE source_product='tournament' AND tenant_key=@tenant AND source_entity_id=@entity AND link_status<>'revoked' FOR UPDATE", connection, transaction))
+        {
+            conflict.Parameters.AddWithValue("tenant", projectionEvent.TenantKey); conflict.Parameters.AddWithValue("entity", projectionEvent.SourceEntityId.ToString());
+            conflictingProfile = (Guid?)await conflict.ExecuteScalarAsync(cancellationToken);
+        }
+        if (conflictingProfile is not null && conflictingProfile != profileId)
+        {
+            await SetInboxOutcomeAsync(connection, transaction, sourceId, keyId, projectionEvent, payloadJson, existingInbox, "rejected", "Verified source identity belongs to another profile", profileId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new(false, false, "identity_conflict", profileId);
+        }
+        await using (var link = new NpgsqlCommand("""
+            INSERT INTO profile.profile_source_links(source_link_id,profile_id,source_product,tenant_key,source_entity_id,display_label,link_status,verified_at)
+            VALUES(@link,@profile,'tournament',@tenant,@entity,@label,'verified',CURRENT_TIMESTAMP)
+            ON CONFLICT (source_product,tenant_key,source_entity_id) WHERE link_status<>'revoked'
+            DO UPDATE SET display_label=EXCLUDED.display_label,link_status='verified',verified_at=COALESCE(profile.profile_source_links.verified_at,CURRENT_TIMESTAMP),revoked_at=NULL
+            WHERE profile.profile_source_links.profile_id=EXCLUDED.profile_id
+            """, connection, transaction))
+        {
+            link.Parameters.AddWithValue("link", Guid.NewGuid());
+            link.Parameters.AddWithValue("profile", profileId.Value);
+            link.Parameters.AddWithValue("tenant", projectionEvent.TenantKey);
+            link.Parameters.AddWithValue("entity", projectionEvent.SourceEntityId.ToString());
+            link.Parameters.AddWithValue("label", projectionEvent.Payload.SourceLabel);
+            if (await link.ExecuteNonQueryAsync(cancellationToken) != 1)
+            {
+                await SetInboxOutcomeAsync(connection, transaction, sourceId, keyId, projectionEvent, payloadJson, existingInbox, "rejected", "Verified source identity belongs to another profile", profileId, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return new(false, false, "identity_conflict", profileId);
+            }
+        }
+        int? currentRevision;
+        await using (var revision = new NpgsqlCommand("SELECT source_revision FROM profile.player_results WHERE source_product='tournament' AND tenant_key=@tenant AND source_event_id=@source_event AND profile_id=@profile FOR UPDATE", connection, transaction))
+        {
+            revision.Parameters.AddWithValue("tenant", projectionEvent.TenantKey); revision.Parameters.AddWithValue("source_event", projectionEvent.Payload.SourceEventId.ToString()); revision.Parameters.AddWithValue("profile", profileId.Value);
+            currentRevision = (int?)await revision.ExecuteScalarAsync(cancellationToken);
+        }
+        if (currentRevision is not null && currentRevision >= projectionEvent.Payload.SourceRevision)
+        {
+            await SetInboxOutcomeAsync(connection, transaction, sourceId, keyId, projectionEvent, payloadJson, existingInbox, "rejected", "Source revision is not newer", profileId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new(false, false, "stale_revision", profileId);
+        }
+        await using (var result = new NpgsqlCommand("""
+            INSERT INTO profile.player_results(result_id,profile_id,source_product,tenant_key,source_event_id,event_name,discipline,played_on,placement,field_size,matches_won,matches_lost,source_revision,source_occurred_at,last_projection_event_id)
+            VALUES(@result,@profile,'tournament',@tenant,@source_event,@name,@discipline,@played,@place,@field,@wins,@losses,@revision,@occurred,@projection)
+            ON CONFLICT (source_product,tenant_key,source_event_id,profile_id) DO UPDATE SET
+              event_name=EXCLUDED.event_name,discipline=EXCLUDED.discipline,played_on=EXCLUDED.played_on,
+              placement=EXCLUDED.placement,field_size=EXCLUDED.field_size,matches_won=EXCLUDED.matches_won,matches_lost=EXCLUDED.matches_lost,
+              source_revision=EXCLUDED.source_revision,source_occurred_at=EXCLUDED.source_occurred_at,last_projection_event_id=EXCLUDED.last_projection_event_id,retracted_at=NULL
+            """, connection, transaction))
+        {
+            result.Parameters.AddWithValue("result", Guid.NewGuid()); result.Parameters.AddWithValue("profile", profileId.Value); result.Parameters.AddWithValue("tenant", projectionEvent.TenantKey); result.Parameters.AddWithValue("source_event", projectionEvent.Payload.SourceEventId.ToString()); result.Parameters.AddWithValue("name", projectionEvent.Payload.EventName); result.Parameters.AddWithValue("discipline", projectionEvent.Payload.Discipline); result.Parameters.AddWithValue("played", projectionEvent.Payload.PlayedOn); result.Parameters.AddWithValue("place", projectionEvent.Payload.Placement); result.Parameters.AddWithValue("field", projectionEvent.Payload.FieldSize); result.Parameters.AddWithValue("wins", projectionEvent.Payload.MatchesWon); result.Parameters.AddWithValue("losses", projectionEvent.Payload.MatchesLost); result.Parameters.AddWithValue("revision", projectionEvent.Payload.SourceRevision); result.Parameters.AddWithValue("occurred", projectionEvent.OccurredAt); result.Parameters.AddWithValue("projection", projectionEvent.EventId); await result.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await SetInboxOutcomeAsync(connection, transaction, sourceId, keyId, projectionEvent, payloadJson, existingInbox, "applied", "Verified Tournament result applied", profileId, cancellationToken);
+        await InsertAuditAsync(connection, transaction, profileId.Value, "tournament_result_projected", $"tournament:{projectionEvent.TenantKey}", "Verified Tournament result applied", cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(true, false, "applied", profileId);
+    }
+
+    // Prevent simultaneous erasure from missing an incoming identity-bearing event.
+    internal static async Task LockProjectionPersonAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid personId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended(@person,0))", connection, transaction);
+        command.Parameters.AddWithValue("person", personId.ToString());
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static void AddInboxParameters(NpgsqlCommand command, Guid sourceId, string keyId, TournamentResultProjectionEnvelope projectionEvent, string payloadJson)
+    {
+        command.Parameters.AddWithValue("event", projectionEvent.EventId); command.Parameters.AddWithValue("tenant", projectionEvent.TenantKey); command.Parameters.AddWithValue("entity", projectionEvent.SourceEntityId.ToString()); command.Parameters.AddWithValue("person", projectionEvent.PersonId); command.Parameters.AddWithValue("occurred", projectionEvent.OccurredAt); command.Parameters.AddWithValue("payload", payloadJson); command.Parameters.AddWithValue("source", sourceId); command.Parameters.AddWithValue("key", keyId);
+    }
+
+    private static async Task SetInboxOutcomeAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid sourceId, string keyId, TournamentResultProjectionEnvelope projectionEvent, string payloadJson, bool existingInbox, string status, string reason, Guid? profileId, CancellationToken cancellationToken)
+    {
+        var sql = existingInbox
+            ? "UPDATE profile.integration_inbox SET processing_status=@status,processing_reason=@reason,profile_id=@profile WHERE event_id=@event"
+            : "INSERT INTO profile.integration_inbox(event_id,event_type,schema_version,source_product,tenant_key,source_entity_id,person_id,occurred_at,payload,processing_status,processing_reason,profile_id,authenticated_source_id,authentication_key_id) VALUES(@event,'player.result.upsert',1,'tournament',@tenant,@entity,@person,@occurred,CAST(@payload AS jsonb),@status,@reason,@profile,@source,@key)";
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        AddInboxParameters(command, sourceId, keyId, projectionEvent, payloadJson); command.Parameters.AddWithValue("status", status); command.Parameters.AddWithValue("reason", reason); command.Parameters.AddWithValue("profile", (object?)profileId ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     // Removes all profile-owned personal data transactionally, leaving only keyed suppression and receipt evidence.
     public async Task<PlayerDataErasureResult> ErasePlayerDataAsync(PlayerDataErasureDirective directive, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await LockProjectionPersonAsync(connection, transaction, directive.PersonId, cancellationToken);
         await using (var allowAuditRemoval = new NpgsqlCommand("SELECT set_config('pocketrankings.privacy_erasure','on',true)", connection, transaction))
             await allowAuditRemoval.ExecuteNonQueryAsync(cancellationToken);
         await using (var duplicate = new NpgsqlCommand("SELECT profiles_deleted FROM profile.privacy_erasure_receipts WHERE request_id=@request", connection, transaction))

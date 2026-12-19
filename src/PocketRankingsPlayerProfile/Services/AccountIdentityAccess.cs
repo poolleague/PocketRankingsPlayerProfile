@@ -84,11 +84,15 @@ public sealed class ProfileIdentityAccessService
     public const string CorrelationCookie = "PocketRankings.PlayerProfile.Correlation";
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(24);
     private readonly IProfileIdentityStore store;
+    private readonly IPlayerProfileStore profiles;
+    private readonly ILogger<ProfileIdentityAccessService> logger;
     private readonly byte[]? hashKey;
 
-    public ProfileIdentityAccessService(IProfileIdentityStore store, IConfiguration configuration)
+    public ProfileIdentityAccessService(IProfileIdentityStore store, IPlayerProfileStore profiles, ILogger<ProfileIdentityAccessService> logger, IConfiguration configuration)
     {
         this.store = store;
+        this.profiles = profiles;
+        this.logger = logger;
         try
         {
             var decoded = Convert.FromBase64String(configuration["Security:FoundationHashKey"] ?? "");
@@ -115,9 +119,10 @@ public sealed class ProfileIdentityAccessService
             now,
             now.Add(SessionLifetime),
             cancellationToken);
-        return result is { Status: ProfileIdentityClaimStatus.Success, Grant: { } grant }
-            ? new(ProfileIdentityClaimStatus.Success, grant with { SessionHandle = sessionHandle })
-            : result;
+        if (result is not { Status: ProfileIdentityClaimStatus.Success, Grant: { } grant }) return result;
+        try { await profiles.ReprocessTournamentResultsAsync(claim.PersonId, cancellationToken); }
+        catch (Exception) { logger.LogWarning("Staged Tournament result replay will be retried after a later verified sign-in."); }
+        return new(ProfileIdentityClaimStatus.Success, grant with { SessionHandle = sessionHandle });
     }
 
     public Task<ProfileSessionValidation?> ValidateSessionAsync(string handle, DateTimeOffset now, CancellationToken cancellationToken) =>

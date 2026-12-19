@@ -15,6 +15,8 @@ public interface IPlayerProfileStore
     Task SetStatusAsync(Guid id, ProfileStatus status, string actor, string reason, CancellationToken cancellationToken);
     Task AddPendingSourceLinkAsync(Guid id, SourceProduct product, string tenantKey, string sourceEntityId, string displayLabel, string actor, CancellationToken cancellationToken);
     Task<ProjectionApplyResult> ApplyProjectionAsync(ProfileProjectionEvent projectionEvent, CancellationToken cancellationToken);
+    Task<ProjectionApplyResult> ApplyTournamentResultAsync(Guid authenticatedSourceId, string authenticationKeyId, TournamentResultProjectionEnvelope projectionEvent, string payloadJson, CancellationToken cancellationToken);
+    Task<int> ReprocessTournamentResultsAsync(Guid personId, CancellationToken cancellationToken);
     Task<PlayerDataErasureResult> ErasePlayerDataAsync(PlayerDataErasureDirective directive, CancellationToken cancellationToken);
     Task<IReadOnlyList<ProfileAuditEntry>> ListAuditAsync(Guid id, CancellationToken cancellationToken);
 }
@@ -29,6 +31,8 @@ public sealed class DevelopmentPlayerProfileStore : IPlayerProfileStore
     private readonly Dictionary<Guid, PlayerProfile> profiles;
     private readonly List<ProfileAuditEntry> audit = [];
     private readonly HashSet<Guid> processedEvents = [];
+    private readonly Dictionary<Guid, (Guid SourceId, string KeyId, TournamentResultProjectionEnvelope Event, string Payload)> stagedTournamentEvents = [];
+    private readonly Dictionary<(Guid ProfileId, string TenantKey, Guid EventId), int> tournamentRevisions = [];
     private readonly HashSet<Guid> processedErasureRequests = [];
     private readonly HashSet<string> privacySuppressions = [];
     private readonly PrivacySuppressionHasher suppressionHasher = new("development-only-player-profile-privacy-key");
@@ -200,6 +204,58 @@ public sealed class DevelopmentPlayerProfileStore : IPlayerProfileStore
         }
     }
 
+    // Applies only an exact Account PersonId and checks any source link for conflicts.
+    public Task<ProjectionApplyResult> ApplyTournamentResultAsync(Guid authenticatedSourceId, string authenticationKeyId, TournamentResultProjectionEnvelope projectionEvent, string payloadJson, CancellationToken cancellationToken)
+    {
+        lock (sync)
+        {
+            if (!processedEvents.Add(projectionEvent.EventId)) return Task.FromResult(new ProjectionApplyResult(false, true, "duplicate", null));
+            if (privacySuppressions.Contains(suppressionHasher.Hash(projectionEvent.PersonId))) return Task.FromResult(new ProjectionApplyResult(false, false, "suppressed_privacy", null));
+            var result = ApplyTournamentResultCore(projectionEvent);
+            if (result.Outcome == "staged_unmatched") stagedTournamentEvents[projectionEvent.EventId] = (authenticatedSourceId, authenticationKeyId, projectionEvent, payloadJson);
+            return Task.FromResult(result);
+        }
+    }
+
+    // Replays the exact staged PersonId after Account creates the local profile; names never enter the match.
+    public Task<int> ReprocessTournamentResultsAsync(Guid personId, CancellationToken cancellationToken)
+    {
+        lock (sync)
+        {
+            var staged = stagedTournamentEvents.Values.Where(item => item.Event.PersonId == personId).ToArray();
+            var applied = 0;
+            foreach (var item in staged)
+            {
+                var result = ApplyTournamentResultCore(item.Event);
+                if (result.Outcome != "staged_unmatched") stagedTournamentEvents.Remove(item.Event.EventId);
+                if (result.Applied) applied++;
+            }
+            return Task.FromResult(applied);
+        }
+    }
+
+    private ProjectionApplyResult ApplyTournamentResultCore(TournamentResultProjectionEnvelope projectionEvent)
+    {
+        var profile = profiles.Values.SingleOrDefault(candidate => candidate.PersonId == projectionEvent.PersonId);
+        if (profile is null) return new(false, false, "staged_unmatched", null);
+        var conflict = profiles.Values.Any(candidate => candidate.Id != profile.Id && candidate.SourceLinks.Any(link => link.Status != SourceLinkStatus.Revoked && link.Product == SourceProduct.Tournament && link.TenantKey == projectionEvent.TenantKey && link.SourceEntityId == projectionEvent.SourceEntityId.ToString()));
+        if (conflict) return new(false, false, "identity_conflict", profile.Id);
+        var revisionKey = (profile.Id, projectionEvent.TenantKey, projectionEvent.Payload.SourceEventId);
+        if (tournamentRevisions.TryGetValue(revisionKey, out var revision) && revision >= projectionEvent.Payload.SourceRevision)
+            return new(false, false, "stale_revision", profile.Id);
+        var links = profile.SourceLinks.ToList();
+        var linkIndex = links.FindIndex(link => link.Product == SourceProduct.Tournament && link.TenantKey == projectionEvent.TenantKey && link.SourceEntityId == projectionEvent.SourceEntityId.ToString() && link.Status != SourceLinkStatus.Revoked);
+        var now = DateTimeOffset.UtcNow;
+        var verified = new ProfileSourceLink(linkIndex >= 0 ? links[linkIndex].Id : Guid.NewGuid(), SourceProduct.Tournament, projectionEvent.TenantKey, projectionEvent.SourceEntityId.ToString(), projectionEvent.Payload.SourceLabel, SourceLinkStatus.Verified, linkIndex >= 0 ? links[linkIndex].LinkedAt : now, now, null);
+        if (linkIndex >= 0) links[linkIndex] = verified; else links.Add(verified);
+        var results = profile.Results.Where(result => !(result.Product == SourceProduct.Tournament && result.TenantKey == projectionEvent.TenantKey && result.SourceEventId == projectionEvent.Payload.SourceEventId.ToString())).ToList();
+        results.Add(new PlayerResult(projectionEvent.EventId, SourceProduct.Tournament, projectionEvent.TenantKey, projectionEvent.Payload.SourceEventId.ToString(), projectionEvent.Payload.EventName, projectionEvent.Payload.Discipline, projectionEvent.Payload.PlayedOn, projectionEvent.Payload.Placement, projectionEvent.Payload.FieldSize, projectionEvent.Payload.MatchesWon, projectionEvent.Payload.MatchesLost, now, null));
+        profiles[profile.Id] = profile with { SourceLinks = links, Results = results, UpdatedAt = now };
+        tournamentRevisions[revisionKey] = projectionEvent.Payload.SourceRevision;
+        RecordAudit(profile.Id, "tournament_result_projected", $"tournament:{projectionEvent.TenantKey}", "Verified Tournament result applied");
+        return new(true, false, "applied", profile.Id);
+    }
+
     // Deletes the complete profile aggregate and keeps only one keyed suppression plus request receipt.
     public Task<PlayerDataErasureResult> ErasePlayerDataAsync(PlayerDataErasureDirective directive, CancellationToken cancellationToken)
     {
@@ -208,11 +264,15 @@ public sealed class DevelopmentPlayerProfileStore : IPlayerProfileStore
             if (!processedErasureRequests.Add(directive.RequestId))
                 return Task.FromResult(new PlayerDataErasureResult(directive.RequestId, true, true, 0));
             privacySuppressions.Add(suppressionHasher.Hash(directive.PersonId));
+            foreach (var staged in stagedTournamentEvents.Values.Where(row => row.Event.PersonId == directive.PersonId).ToArray())
+                stagedTournamentEvents.Remove(staged.Event.EventId);
             var ids = profiles.Values.Where(profile => profile.PersonId == directive.PersonId).Select(profile => profile.Id).ToArray();
             foreach (var id in ids)
             {
                 profiles.Remove(id);
                 audit.RemoveAll(entry => entry.ProfileId == id);
+                foreach (var key in tournamentRevisions.Keys.Where(key => key.ProfileId == id).ToArray())
+                    tournamentRevisions.Remove(key);
             }
             return Task.FromResult(new PlayerDataErasureResult(directive.RequestId, true, false, ids.Length));
         }
