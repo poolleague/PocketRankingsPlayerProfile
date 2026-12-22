@@ -1,6 +1,6 @@
 # Player Profile Production-mode hosting
 
-Version 0.6.0 development candidate. Run private Sandbox certification
+Version 0.7.0 development candidate. Run private Sandbox certification
 before any Production launch. This manifest is an operational contract; it
 does not authorize DNS, live secrets, provider activation or Production changes.
 
@@ -148,3 +148,7 @@ email or payment delivery. The live health endpoints return bounded status
 and never include database or connection details. Proxy access log rules must
 omit/redact query strings and authorization/cookie headers, especially email
 handoffs and callback correlation state.
+
+## 0.7.0 privacy delivery
+
+PrivacyReceiver__Enabled remains disabled by default. Enable only via approved dedicated private application gateway. Configure PrivacyReceiver__PrivateHost and PrivacyReceiver__PublicHost (distinct, both in AllowedHosts), Installation__Key, AccountIdentity__PublicKeyPem, PrivacyReceiver__ReceiptKeyId (UUID), and unique PrivacyReceiver__ReceiptPrivateKeyPem (RSA 2048+). Register only the receipt public key in Account; rotate the pin and deployment under an approved coordinated window. Public ingress refuses /internal/*, private route accepts only signed, current exact-installation directives. No in-memory fallback for enabled privacy receiving.

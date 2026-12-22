@@ -28,3 +28,7 @@ During an approved erasure transaction, the audit trigger permits deletion of pr
 Migration 003 adds `security_generation` to `player_profiles`. An Account proof is consumed, a PersonId is linked or a draft profile is created, an audit entry is appended, and a local session hash is inserted in one transaction. Version 0.5.0 shares a transaction-scoped person lock across identity claim, event staging/replay, and erasure. Both access tables cascade with profile erasure, so the privacy transaction does not retain identifying session or handoff history.
 
 Migration 004 authenticates inbox rows to a registered source/key, adds monotonic source revisions and projection event evidence to results, and indexes unmatched PersonId staging. A verified Account sign-in reprocesses exact-PersonId rows; no name or contact participates. Application rollback must preserve migration 004 data, source keys, inbox evidence, privacy suppressions, and projected results; forward correction is preferred.
+
+## 0.7.0 privacy delivery
+
+No new schema objects. Existing 002 privacy erasure receipt and suppression tables and 003/004 session/inbox contracts are reused. Erasure clears prior source_entity_id, person_id, profile_id and payload; local session and handoff references cascade with aggregate deletion. A duplicate request requires matching keyed suppression evidence. Preserve suppression and receipts across image rollback and replay Account directives after restoring an older backup.

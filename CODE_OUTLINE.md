@@ -21,3 +21,5 @@
 - `Database/004_tournament_result_projection.sql`: source/key registry and revisioned Tournament result projection contracts.
 - `Database/002_player_data_erasure.sql`: irreversible privacy suppression and receipts.
 - `Database/003_account_identity_access.sql`: hashed identity receipts and revocable local sessions.
+
+- Signed privacy acknowledgement: `Services/PrivacyReceiptSigner.cs`, `Controllers/InternalPrivacyController.cs`, existing `PrivacyDirectiveVerifier` and privacy erasure store.

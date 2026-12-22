@@ -72,6 +72,7 @@ if (accountSignInEnabled && (!Uri.TryCreate(builder.Configuration["AccountSignIn
     throw new InvalidOperationException("AccountSignIn:Origin must be an absolute HTTPS origin outside Development.");
 builder.Services.AddSingleton(new PrivacySuppressionHasher(privacyKey ?? "development-only-player-profile-privacy-key"));
 builder.Services.AddSingleton<PrivacyDirectiveVerifier>();
+builder.Services.AddSingleton<PrivacyReceiptSigner>();
 builder.Services.AddSingleton<AccountIdentityHandoffVerifier>();
 builder.Services.AddSingleton<TournamentProjectionReceiverOptions>();
 builder.Services.AddSingleton<TournamentProjectionProofVerifier>();
@@ -94,7 +95,10 @@ else
 }
 builder.Services.AddSingleton<ProfileIdentityAccessService>();
 
+if (privacyReceiverEnabled && string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Privacy receiving requires the isolated Player Profile PostgreSQL database.");
 var app = builder.Build();
+_ = app.Services.GetRequiredService<PrivacyReceiptSigner>();
 if (hostingSecurity is not null) ProductionHostingSecurity.VerifyKeyRing(app.Services);
 if (app.Services.GetRequiredService<TournamentProjectionReceiverOptions>().Enabled && string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("Tournament projection receiving requires the isolated Player Profile PostgreSQL database.");
