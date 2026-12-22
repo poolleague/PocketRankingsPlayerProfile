@@ -33,11 +33,13 @@ services:
     depends_on:
       player-profile-db:
         condition: service_healthy
-    networks: [player-profile-private]
+    networks: [player-profile-private, player-profile-local]
     restart: unless-stopped
 networks:
   player-profile-private:
     name: ${PLAYER_PROFILE_NETWORK_NAME:-pocketrankings-player-profile-private}
+    internal: true
+  player-profile-local:
 volumes:
   player-profile-postgres:
     name: ${PLAYER_PROFILE_VOLUME_NAME:-pocketrankings-player-profile-postgres}

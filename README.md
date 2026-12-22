@@ -13,6 +13,9 @@ An amateur-first home for pool-player biographies, informal accomplishments, and
 - Irreversible Account-directed profile erasure with keyed future-data suppression and non-identifying receipts.
 - Disabled-by-default Account sign-in that verifies a short-lived signed identity proof locally, consumes it once, and establishes a revocable product-local session without copying email or credentials.
 - Disabled-by-default Tournament result ingestion that verifies a per-installation public key, stages exact `PersonId` events until Account sign-in, and projects verified source links/results without name matching.
+- Production-mode hosting requires an encrypted persistent session key ring,
+  independently configured security/privacy keys, one trusted ingress proxy
+  and an exact hostname allowlist. See `docs/PRODUCTION_HOSTING.md`.
 
 ## Run locally
 
@@ -31,6 +34,7 @@ Development uses fictional in-memory data when no database connection is configu
 - `src/PocketRankingsPlayerProfile/Services/ProfileIdentityStores.cs` — in-memory and PostgreSQL identity/session persistence
 - `docs/CURRENT_RELEASE_HANDOFF.md` — verified current state and remaining launch work
 - `docs/CROSS_PRODUCT_CONTRACT.md` — implemented Tournament result boundary and deferred event families
+- `docker-compose.production.yml` — standalone private deployment manifest without published app/DB ports
 - `docs/AUTHORIZATION_AND_HISTORY.md` — permissions, identity, and retention
 - `docs/THIRD_PARTY_AND_ORIGINALITY.md` — licensing and design-risk record
 - `docs/PLAYER_DATA_PRIVACY.md` — irreversible opt-out behavior, suppression, and restore rules

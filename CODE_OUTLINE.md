@@ -10,6 +10,8 @@
 - `Services/PostgresPlayerProfileStore.cs`: PostgreSQL persistence and migration initialization.
 - `Services/AccountIdentityAccess.cs`: Account JWT verification, correlation, keyed hashes, and session service.
 - `Services/TournamentProjectionSecurity.cs`: per-installation public-key registry lookup, body-bound RS256 proof verification, and envelope validation.
+- `Services/ProductionHostingSecurity.cs`: mounted secret loading, exact ingress trust and encrypted persistent session-key protection.
+- `Services/PlayerProfileReadinessCheck.cs`: bounded PostgreSQL schema/readiness check.
 - `Services/ProfileIdentityStores.cs`: Development and PostgreSQL one-time handoff/session stores.
 - `Services/ProfileStatisticsCalculator.cs`: verified-result-only derived totals.
 - `Services/SocialLinkPolicy.cs`: strict public-provider URL allowlist and normalization.

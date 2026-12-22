@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0-development — Unreleased
+
+- Added fail-closed Production-mode startup, separate persistent configuration
+  keys, encrypted application/installation-scoped session key ring, exact
+  trusted proxy and hostname restrictions.
+- Added standalone isolated Production Compose with mounted secret files,
+  unprivileged read-only app filesystem and schema-aware database readiness.
+- No schema changes or live provider, DNS or Production activation.
+
 ## 0.5.0-development — 2026-12-18
 
 - Added a disabled-by-default Tournament `player.result.upsert` v1 receiver with per-installation public-key lookup and body-bound RS256 verification.
