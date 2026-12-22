@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 — Unreleased
+
+- Version 0.7.0 adds installation-signed non-identifying privacy receipts, exact private ingress, and receipt/person suppression binding. Erasure serializes with identity/projection writes, clears inbox source identifiers and prevents future profile reconstruction. Account and League are separately owned.
+- No new schema objects. Existing 002 privacy erasure receipt and suppression tables and 003/004 session/inbox contracts are reused. Erasure clears prior source_entity_id, person_id, profile_id and payload; local session and handoff references cascade with aggregate deletion. A duplicate request requires matching keyed suppression evidence. Preserve suppression and receipts across image rollback and replay Account directives after restoring an older backup.
+
 ## 0.6.0-development — Unreleased
 
 - Added fail-closed Production-mode startup, separate persistent configuration

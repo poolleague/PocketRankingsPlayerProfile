@@ -40,3 +40,5 @@ Development uses fictional in-memory data when no database connection is configu
 - `docs/PLAYER_DATA_PRIVACY.md` — irreversible opt-out behavior, suppression, and restore rules
 
 No Production deployment, DNS, real key activation, or League change is included in this development phase.
+
+Version 0.7.0 adds installation-signed non-identifying privacy receipts, exact private ingress, and receipt/person suppression binding. Erasure serializes with identity/projection writes, clears inbox source identifiers and prevents future profile reconstruction. Account and League are separately owned.

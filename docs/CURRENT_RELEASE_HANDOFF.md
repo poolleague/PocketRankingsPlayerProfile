@@ -1,12 +1,12 @@
 # Current release handoff
 
-Verified date: 2026-12-21 (America/New_York)
+Verified date: 2026-12-22 (America/New_York)
 
 ## Repository state
 
 - Product: Pocket Rankings Player Profile only.
-- Working branch: `codex/production-security-hardening` (stacked on `codex/tournament-result-projection`).
-- Version: `0.6.0-development`.
+- Working branch: `codex/privacy-delivery-v1` (stacked on `codex/production-security-hardening`).
+- Version: `0.7.0-development`.
 - No Production deployment, DNS record, tag, or GitHub Release exists.
 - League was not changed. Tournament producer work is isolated on its separately approved `codex/player-profile-projection-v1` branch.
 
@@ -36,7 +36,7 @@ Verified date: 2026-12-21 (America/New_York)
 
 - Production activation of Account authentication, actual approved persistent
   certificate custody and Account signing/public-key distribution.
-- Live Account dispatch, acknowledgement persistence, retries/dead-letter handling, and operational alerting. The receiver exists but remains fail-closed unless explicitly enabled with an approved Account public key and installation key.
+- Actual private activation and monitoring of the implemented Account dispatch, signed receipts, bounded retries and exception recovery. The receiver requires the exact Account key, installation, receipt key and private hostname.
 - Live Tournament activation, source/key registration, durable key rotation operations, private routing, monitoring, and Production delivery.
 - League event contracts/producers and other result/achievement event families.
 - Community endorser workflow, moderation tooling, player photo upload, and owner-provided launch symbol.
@@ -95,3 +95,24 @@ deployment checklist before Production. League remains story-only.
   persistent signing/public keys remain pending. The minimal runtime image
   emitted a non-fatal optional GSSAPI library warning in earlier validation;
   password-authenticated PostgreSQL remained healthy.
+
+## 0.7.0 privacy delivery candidate
+
+Version 0.7.0 adds installation-signed non-identifying privacy receipts, exact private ingress, and receipt/person suppression binding. Erasure serializes with identity/projection writes, clears inbox source identifiers and prevents future profile reconstruction. Account and League are separately owned.
+
+No new schema objects. Existing 002 privacy erasure receipt and suppression tables and 003/004 session/inbox contracts are reused. Erasure clears prior source_entity_id, person_id, profile_id and payload; local session and handoff references cascade with aggregate deletion. A duplicate request requires matching keyed suppression evidence. Preserve suppression and receipts across image rollback and replay Account directives after restoring an older backup.
+
+Private Sandbox, public DNS, real email/payment and Production activation remain separately approved.
+
+Verified 2026-12-22 in disposable Production-mode PostgreSQL/TLS fixtures for Account, one Player Profile and two independent Tournament installations.
+
+- Release suite totals: Account 55/55, Player Profile 50/50, Tournament 102/102. NuGet advisory scans reported no known vulnerable packages from configured sources.
+- Actual Account irreversible opt-out with current-password verification and CSRF; concurrent first submissions produced one request. Both separate Tournament registrations and Profile session/aggregate were created through real handoff flows. Erasure removed player links, sessions, aggregates, inbox source identifiers and queued result projections while retaining event/entrant records, anonymized label and independent organizer identity.
+- One Tournament receiver was unavailable; the other two acknowledged before it recovered and retried. Invalid receipt key failed closed into Needs attention; controlled retry accepted a fresh signed duplicate. Private direct wrong-purpose/installation returned 401, conflicting request/person 409, valid duplicate 200. A signed future result was refused as suppressed_privacy. New player-only Account handoffs stopped immediately after opt-out.
+- Recreated the application after an expired lease; a new fenced attempt recovered. The eighth failed attempt moved to Needs attention and audited operator requeue recovered it. New destination discovery materialized all known requests; an unconfigured third Tournament stayed pending and private status reported HTTP 503. League stayed pending throughout.
+- Restored mode-0600 pre-erasure backups of Player Profile and one Tournament, then replayed durable completed Account directives before reopening the fixture. Suppression and non-identifying receipts were recreated.
+- Bounded actual worker load: 20 requests, 60 matching signed acknowledgements, zero load failures, 40.4 seconds. Maximum sampled readiness: Account 32.8 ms, Profile 28.3 ms, Tournament installations 25.4 and 19.8 ms. Local observation only.
+- Authenticated Account consent and status were checked at 1440x900, 390x844 and 844x390, including keyboard confirmation, wrong-password refusal and no document overflow/script errors. Both mobile Lighthouse audits scored Performance 100, Accessibility 100, Best Practices 100, Agentic Browsing 100, SEO 90 (missing meta description on private page). Back/forward cache is unavailable on authenticated no-store pages.
+- Final protected restore matched all four database inventories. Account retained 24 fictional requests, 96 installation targets, 82 attempt rows and three destinations. Each consumer retained 24 suppressions/receipts; Profile retained zero profiles; each Tournament retained its original event and zero person links. Final private aggregate: 72 acknowledged, 24 unconfigured pending, 24 League pending; no in-flight or needs-attention targets. No app/database host port or detected sensitive/unhandled diagnostic markers. Disposable stacks, backups, networks and keys removed.
+
+Final validated local profile image: `sha256:392a709a876953249fa34300ad719f4c27362a909b13283a96f87a6a1dcc7690`.

@@ -109,6 +109,7 @@ public sealed class PostgresPlayerProfileStore(NpgsqlDataSource dataSource, Priv
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         if (projectionEvent.PersonId is Guid personId)
         {
+            await LockProjectionPersonAsync(connection,transaction,personId,cancellationToken);
             await using var suppressed = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM profile.privacy_suppressions WHERE suppression_hash=@hash)", connection, transaction);
             suppressed.Parameters.AddWithValue("hash", suppressionHasher.Hash(personId));
             if ((bool)(await suppressed.ExecuteScalarAsync(cancellationToken) ?? false))
@@ -178,6 +179,12 @@ public sealed class PostgresPlayerProfileStore(NpgsqlDataSource dataSource, Priv
             eventLock.Parameters.AddWithValue("event", projectionEvent.EventId.ToString());
             await eventLock.ExecuteNonQueryAsync(cancellationToken);
         }
+        // Suppression takes precedence over duplicate event status, including delayed retries of erased inbox rows.
+        await using (var suppressed = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM profile.privacy_suppressions WHERE suppression_hash=@hash)", connection, transaction))
+        {
+            suppressed.Parameters.AddWithValue("hash", suppressionHasher.Hash(projectionEvent.PersonId));
+            if ((bool)(await suppressed.ExecuteScalarAsync(cancellationToken) ?? false)) { await transaction.CommitAsync(cancellationToken); return new(false, false, "suppressed_privacy", null); }
+        }
         if (!existingInbox)
         {
             await using var duplicate = new NpgsqlCommand("SELECT processing_status,profile_id,processing_reason FROM profile.integration_inbox WHERE event_id=@event", connection, transaction);
@@ -201,11 +208,6 @@ public sealed class PostgresPlayerProfileStore(NpgsqlDataSource dataSource, Priv
                 await transaction.CommitAsync(cancellationToken);
                 return new(false, true, "duplicate", null);
             }
-        }
-        await using (var suppressed = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM profile.privacy_suppressions WHERE suppression_hash=@hash)", connection, transaction))
-        {
-            suppressed.Parameters.AddWithValue("hash", suppressionHasher.Hash(projectionEvent.PersonId));
-            if ((bool)(await suppressed.ExecuteScalarAsync(cancellationToken) ?? false)) { await transaction.CommitAsync(cancellationToken); return new(false, false, "suppressed_privacy", null); }
         }
         Guid? profileId;
         await using (var match = new NpgsqlCommand("""
@@ -322,13 +324,22 @@ public sealed class PostgresPlayerProfileStore(NpgsqlDataSource dataSource, Priv
         await LockProjectionPersonAsync(connection, transaction, directive.PersonId, cancellationToken);
         await using (var allowAuditRemoval = new NpgsqlCommand("SELECT set_config('pocketrankings.privacy_erasure','on',true)", connection, transaction))
             await allowAuditRemoval.ExecuteNonQueryAsync(cancellationToken);
-        await using (var duplicate = new NpgsqlCommand("SELECT profiles_deleted FROM profile.privacy_erasure_receipts WHERE request_id=@request", connection, transaction))
+        await using (var duplicate = new NpgsqlCommand("""
+            SELECT r.profiles_deleted,EXISTS(SELECT 1 FROM profile.privacy_suppressions s
+                WHERE s.first_request_id=r.request_id AND s.suppression_hash=@hash)
+            FROM profile.privacy_erasure_receipts r WHERE r.request_id=@request
+            """,connection,transaction))
         {
-            duplicate.Parameters.AddWithValue("request", directive.RequestId);
-            if (await duplicate.ExecuteScalarAsync(cancellationToken) is int priorCount)
+            duplicate.Parameters.AddWithValue("request",directive.RequestId);
+            duplicate.Parameters.AddWithValue("hash",suppressionHasher.Hash(directive.PersonId));
+            await using var reader=await duplicate.ExecuteReaderAsync(cancellationToken);
+            if(await reader.ReadAsync(cancellationToken))
             {
+                var count=reader.GetInt32(0);
+                var matchingSuppression=reader.GetBoolean(1);
+                await reader.DisposeAsync();
                 await transaction.CommitAsync(cancellationToken);
-                return new(directive.RequestId, true, true, priorCount);
+                return new(directive.RequestId,matchingSuppression,true,count);
             }
         }
 
@@ -341,7 +352,7 @@ public sealed class PostgresPlayerProfileStore(NpgsqlDataSource dataSource, Priv
         }
 
         // Clears inbox identity and payload before profile deletion so its foreign key cannot retain or block erasure.
-        await using (var clearInbox = new NpgsqlCommand("UPDATE profile.integration_inbox SET person_id=NULL, profile_id=NULL, payload='{}'::jsonb, processing_status='rejected', processing_reason='Removed by irreversible privacy request' WHERE person_id=@person OR profile_id = ANY(@profiles)", connection, transaction))
+        await using (var clearInbox = new NpgsqlCommand("UPDATE profile.integration_inbox SET person_id=NULL, profile_id=NULL, source_entity_id='', payload='{}'::jsonb, processing_status='rejected', processing_reason='Removed by irreversible privacy request' WHERE person_id=@person OR profile_id = ANY(@profiles)", connection, transaction))
         {
             clearInbox.Parameters.AddWithValue("person", directive.PersonId);
             clearInbox.Parameters.AddWithValue("profiles", profileIds.ToArray());

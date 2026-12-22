@@ -31,3 +31,5 @@ Version 0.6.0 adds 14 automated hosting-security cases to the 34 prior
 cases (48 total), covering required proxy/host settings, hash and RSA key
 validation, encrypted session key persistence, installation separation,
 overlapping certificates, and missing/plaintext key ring protection.
+
+Version 0.7.0: Added two signed receipt/security configuration cases to the 48 existing tests. Verify complete aggregate erasure, session revocation, cleared inbox identity, duplicate receipt, future projection and identity suppression, wrong key/host and restore replay in the isolated integrated gate. Release suite: 50 cases.
