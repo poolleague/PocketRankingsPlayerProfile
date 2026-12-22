@@ -26,3 +26,8 @@ Accessibility, Best Practices and SEO.
 Before launch, complete the full authorization, CSRF, security-header,
 responsive, accessibility, load, encrypted key persistence, approved
 deployment recovery, and exact-candidate release checklist.
+
+Version 0.6.0 adds 14 automated hosting-security cases to the 34 prior
+cases (48 total), covering required proxy/host settings, hash and RSA key
+validation, encrypted session key persistence, installation separation,
+overlapping certificates, and missing/plaintext key ring protection.

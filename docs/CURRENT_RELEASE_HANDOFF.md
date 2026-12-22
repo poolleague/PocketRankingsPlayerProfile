@@ -1,12 +1,12 @@
 # Current release handoff
 
-Verified date: 2026-12-18
+Verified date: 2026-12-21 (America/New_York)
 
 ## Repository state
 
 - Product: Pocket Rankings Player Profile only.
-- Working branch: `codex/tournament-result-projection` (stacked on `codex/account-player-profile-handoff`).
-- Version: `0.5.0-development`.
+- Working branch: `codex/production-security-hardening` (stacked on `codex/tournament-result-projection`).
+- Version: `0.6.0-development`.
 - No Production deployment, DNS record, tag, or GitHub Release exists.
 - League was not changed. Tournament producer work is isolated on its separately approved `codex/player-profile-projection-v1` branch.
 
@@ -27,10 +27,15 @@ Verified date: 2026-12-18
 - Account handoffs contain only `PersonId`, display name, audience, issuance/expiry, and token ID; Player Profile never receives email or credentials.
 - Disabled-by-default Tournament result receiver with registered per-installation public keys, body-bound five-minute RS256 proofs, strict bounded payload validation, and exact event idempotency.
 - Exact-PersonId staging before verified Account sign-in, automatic replay after sign-in, verified Tournament source-link creation, and monotonic source-revision result projection. Names and contacts never establish identity.
+- Version 0.6.0 adds Production-mode configuration validation, mounted
+  independent security/privacy keys, exact trusted proxy/hosts, encrypted
+  persistent session key ring, no-host-port Production Compose and
+  schema-aware database readiness. No schema changes.
 
 ## Intentionally deferred
 
-- Production activation of Account authentication, durable encrypted ASP.NET Data Protection keys, and approved persistent Account signing/public-key distribution.
+- Production activation of Account authentication, actual approved persistent
+  certificate custody and Account signing/public-key distribution.
 - Live Account dispatch, acknowledgement persistence, retries/dead-letter handling, and operational alerting. The receiver exists but remains fail-closed unless explicitly enabled with an approved Account public key and installation key.
 - Live Tournament activation, source/key registration, durable key rotation operations, private routing, monitoring, and Production delivery.
 - League event contracts/producers and other result/achievement event families.
@@ -39,9 +44,30 @@ Verified date: 2026-12-18
 
 ## Next safe phase
 
-Review the stacked draft candidate and its validation, then plan the separately approved live source/key and private routing activation. Complete the full deployment checklist before Production. League remains story-only.
+Review the stacked draft candidate and its local Production-mode validation,
+then approve exact private Sandbox and live routing, key/certificate custody,
+Account privacy dispatch, monitoring and activation. Complete the full
+deployment checklist before Production. League remains story-only.
 
 ## Validation evidence
+
+- Version 0.6.0 Release tests: 48/48 passed. Encrypted key persistence,
+  separate installation discriminators, required cryptographic configuration,
+  exact ingress and certificate overlap were tested.
+- Local Production-mode HTTPS: HSTS, non-root app, encrypted XML keys,
+  no published app/database ports, spoofed HTTPS forwarding rejected from
+  an untrusted peer, unlisted host rejected, actual Account handoff and
+  existing authorized session preserved after app recreation.
+- Database stopped independently: liveness 200, readiness 503, and restart
+  restored readiness. A final mode-0600 backup restored with all 500
+  projected results from two fixture runs and four migration ledger rows.
+- The hardened Tournament worker delivered/applied all 250 signed events
+  through private TLS in 125.8 seconds with zero failures on the final
+  rebuilt images. Maximum sampled Profile directory response was 23 ms, Account readiness 65 ms and
+  Tournament readiness 10 ms. These are local fixture measurements.
+- The final 390×844 Profile public-directory Lighthouse run scored 100 on
+  Performance, Accessibility, Best Practices and SEO.
+- Validated local application image ID: `sha256:00d1d31e98c2f6895106e578d9a257bb3c84451c01739d4399cc444a9ee0122e`.
 
 - Release build: passed with zero warnings.
 - Release build and automated tests: 34 passed, zero failed, including Account identity negatives, prior privacy coverage, Tournament body/tenant/expiry signature negatives, schema privacy, exact-PersonId staging/replay, identity conflicts, and malformed required payload fields.
@@ -65,4 +91,7 @@ Review the stacked draft candidate and its validation, then plan the separately 
 - Docker Compose rendering: passed with isolated Player Profile resources and loopback binding.
 - Docker image/runtime verification: passed after correcting the previously untested notices-file copy and adding PostgreSQL health-gated startup.
 - Disposable isolated PostgreSQL stacks proved Account login 302, fixed connect form 200, Player Profile callback 302, authorized management 200, one profile reused across two handoffs, migrations 1–3, hashed receipts/sessions, and data survival after recreate. All test stacks, volumes, and RSA files were removed.
-- Known launch warnings: Production still needs a durable encrypted Data Protection key ring and approved persistent signing/public keys. The minimal runtime image emits a non-fatal missing optional GSSAPI library warning; password-authenticated PostgreSQL remained healthy, but deployment should either install/document the library or explicitly validate the final connection configuration.
+- Launch prerequisites: actual protected certificate/key custody and approved
+  persistent signing/public keys remain pending. The minimal runtime image
+  emitted a non-fatal optional GSSAPI library warning in earlier validation;
+  password-authenticated PostgreSQL remained healthy.

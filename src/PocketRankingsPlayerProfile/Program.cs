@@ -1,10 +1,31 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 using PocketRankingsPlayerProfile.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+ProductionHostingSecurity.AddSecretFiles(builder.Configuration);
+using var hostingSecurity = ProductionHostingSecurity.Configure(builder, "pocketrankings-player-profile");
+if (!builder.Environment.IsDevelopment())
+{
+    ProductionHostingSecurity.RequireDistinctHashKeys(builder.Configuration, "Privacy:SuppressionHashKey", "Security:FoundationHashKey");
+    if (builder.Configuration.GetValue<bool>("PrivacyReceiver:Enabled"))
+        ProductionHostingSecurity.RequireRsaKey(builder.Configuration, "AccountIdentity:PublicKeyPem", privateKey: false);
+    if (builder.Configuration.GetValue<bool>("AccountSignIn:Enabled"))
+        ProductionHostingSecurity.RequireRsaKey(builder.Configuration, "AccountSignIn:PublicKeyPem", privateKey: false);
+    builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+}
 builder.Services.AddControllersWithViews();
+builder.Services.AddAntiforgery(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+});
+builder.Services.AddHealthChecks();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -61,6 +82,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddSingleton<IProfileIdentityStore, PostgresProfileIdentityStore>();
     builder.Services.AddSingleton<ITournamentProjectionSourceStore, PostgresTournamentProjectionSourceStore>();
     builder.Services.AddSingleton<PostgresSchemaInitializer>();
+    builder.Services.AddHealthChecks().AddCheck<PlayerProfileReadinessCheck>("player_profile_database", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
 }
 else
 {
@@ -73,10 +95,12 @@ else
 builder.Services.AddSingleton<ProfileIdentityAccessService>();
 
 var app = builder.Build();
+if (hostingSecurity is not null) ProductionHostingSecurity.VerifyKeyRing(app.Services);
 if (app.Services.GetRequiredService<TournamentProjectionReceiverOptions>().Enabled && string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("Tournament projection receiving requires the isolated Player Profile PostgreSQL database.");
 if (app.Services.GetService<PostgresSchemaInitializer>() is { } schema) await schema.InitializeAsync(app.Lifetime.ApplicationStopping);
 
+app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/home/error");
@@ -100,8 +124,12 @@ app.UseAuthorization();
 app.MapControllerRoute(name: "profile", pattern: "players/{slug}", defaults: new { controller = "Players", action = "Details" });
 app.MapControllerRoute(name: "default", pattern: "{controller=Players}/{action=Index}/{id?}");
 app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
-app.MapGet("/health/ready", () => Results.Ok(new { status = "ready", store = string.IsNullOrWhiteSpace(connectionString) ? "development" : "postgresql" }));
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready"), ResponseWriter = WriteHealthAsync });
 
 app.Run();
+
+// Keep the health document useful for readiness automation without leaking database errors.
+static Task WriteHealthAsync(HttpContext context, HealthReport report) =>
+    context.Response.WriteAsJsonAsync(new { status = report.Status == HealthStatus.Healthy ? "ready" : "unavailable", service = "player_profile" });
 
 public partial class Program;

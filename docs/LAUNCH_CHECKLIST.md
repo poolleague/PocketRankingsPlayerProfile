@@ -17,7 +17,8 @@
 - [ ] Signed League event contract and producer
 - [ ] Production privacy/retention/moderation policy approval
 - [ ] Production infrastructure, secrets, backups, monitoring, and restore drill
-- [ ] Durable encrypted Data Protection key ring and approved persistent Account signing/public keys
+- [x] Implement durable encrypted Data Protection key ring and fail-closed configuration
+- [ ] Approve actual persistent signing/public keys and certificate custody before activation
 - [ ] Full responsive/accessibility/security/load release gate
 - [ ] DNS and TLS
 - [ ] Production deployment and authenticated smoke verification
