@@ -32,3 +32,7 @@ Migration 004 authenticates inbox rows to a registered source/key, adds monotoni
 ## 0.7.0 privacy delivery
 
 No new schema objects. Existing 002 privacy erasure receipt and suppression tables and 003/004 session/inbox contracts are reused. Erasure clears prior source_entity_id, person_id, profile_id and payload; local session and handoff references cascade with aggregate deletion. A duplicate request requires matching keyed suppression evidence. Preserve suppression and receipts across image rollback and replay Account directives after restoring an older backup.
+
+## 0.8.0 database security contract
+
+New schema pr_deployment and table pr_deployment.schema_contract (product text primary key, version text required, migrated_at timestamptz required default CURRENT_TIMESTAMP). Introduced in 0.8.0; migration role owns schema/table; application runtime receives USAGE and SELECT only. Product schemas profile and their existing relations, sequences and routines transfer to pocketrankings_migrator; existing IDs/data and prior documented constraints remain. pocketrankings_runtime receives explicit per-table and column writes described by DatabaseRoleSecurity.cs, schema usage and sequence usage, with no ownership, elevated role attributes, DDL, truncate, or operator-only function access. Bootstrap and deployment roles are scoped to the private PostgreSQL installation. No cross-product database access.
