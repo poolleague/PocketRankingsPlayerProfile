@@ -33,3 +33,5 @@ validation, encrypted session key persistence, installation separation,
 overlapping certificates, and missing/plaintext key ring protection.
 
 Version 0.7.0: Added two signed receipt/security configuration cases to the 48 existing tests. Verify complete aggregate erasure, session revocation, cleared inbox identity, duplicate receipt, future projection and identity suppression, wrong key/host and restore replay in the isolated integrated gate. Release suite: 50 cases.
+
+Version 0.8.0 validates the migration-only entrypoint, protected migration/bootstrap mounts, explicit role ownership and runtime release-marker check. The integration gate must prove fresh provisioning and legacy ownership transfer, exact role ACLs, failed DDL/truncate/operator actions under the runtime identity, protected pre/post restoration and the normal cross-product product workflows with restricted roles. Test only fictional protected data and temporary certificates.

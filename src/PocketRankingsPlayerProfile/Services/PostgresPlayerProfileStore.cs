@@ -443,13 +443,21 @@ public sealed class PostgresPlayerProfileStore(NpgsqlDataSource dataSource, Priv
     private static AchievementSource ParseAchievementSource(string value)=>value switch{"league_verified"=>AchievementSource.LeagueVerified,"tournament_verified"=>AchievementSource.TournamentVerified,"community_endorsed"=>AchievementSource.CommunityEndorsed,_=>AchievementSource.PlayerReported};
 }
 
-// Applies the checked-in idempotent schema before the app accepts Production traffic.
+// Applies the checked-in idempotent schema in the separate migration command, or Development startup.
 public sealed class PostgresSchemaInitializer(NpgsqlDataSource dataSource, IWebHostEnvironment environment)
 {
-    // Reads the deployed migration artifact so the running image and repository share one source of truth.
-    public async Task InitializeAsync(CancellationToken cancellationToken)
+    internal static async Task ApplyAsync(string connectionString, string contentRoot, CancellationToken cancellationToken)
     {
-        foreach (var path in Directory.GetFiles(Path.Combine(environment.ContentRootPath, "Database"), "*.sql").OrderBy(path => path, StringComparer.Ordinal))
+        await using var source = NpgsqlDataSource.Create(connectionString);
+        await ApplyFilesAsync(source,contentRoot,cancellationToken);
+    }
+
+    // Reads the deployed migration artifact so the running image and repository share one source of truth.
+    public Task InitializeAsync(CancellationToken cancellationToken) => ApplyFilesAsync(dataSource,environment.ContentRootPath,cancellationToken);
+
+    private static async Task ApplyFilesAsync(NpgsqlDataSource dataSource,string contentRoot,CancellationToken cancellationToken)
+    {
+        foreach (var path in Directory.GetFiles(Path.Combine(contentRoot, "Database"), "*.sql").OrderBy(path => path, StringComparer.Ordinal))
         {
             await using var command = dataSource.CreateCommand(await File.ReadAllTextAsync(path, cancellationToken));
             await command.ExecuteNonQueryAsync(cancellationToken);

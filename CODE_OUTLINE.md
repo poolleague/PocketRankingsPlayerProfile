@@ -23,3 +23,5 @@
 - `Database/003_account_identity_access.sql`: hashed identity receipts and revocable local sessions.
 
 - Signed privacy acknowledgement: `Services/PrivacyReceiptSigner.cs`, `Controllers/InternalPrivacyController.cs`, existing `PrivacyDirectiveVerifier` and privacy erasure store.
+
+Production database separation: Services/DatabaseRoleSecurity.cs verifies the migration and runtime identities, applies exact grants and publishes the migration-owned schema contract. deployment/postgres/roles.sql and bootstrap.sh run only in the protected one-shot role provisioner; the normal app verifies the contract without startup DDL.

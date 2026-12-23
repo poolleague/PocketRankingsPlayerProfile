@@ -52,3 +52,7 @@
 - Added role-limited management, publication lifecycle, and append-only audit history.
 - Added public Facebook/X links with visitor-initiated third-party loading.
 - Added isolated PostgreSQL schema, container configuration, tests, and launch documentation.
+
+## 0.8.0
+
+- Separate one-shot database bootstrap/ownership and schema migration from the normal application runtime. Add migration-owned release marker, deny privileged runtime connections and enforce explicit grants.

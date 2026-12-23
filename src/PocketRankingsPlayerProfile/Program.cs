@@ -6,6 +6,11 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 using PocketRankingsPlayerProfile.Services;
 
+if (args is ["--migrate-database"])
+{
+    await DatabaseRoleSecurity.MigrateAsync(connection => PostgresSchemaInitializer.ApplyAsync(connection, AppContext.BaseDirectory, CancellationToken.None));
+    return;
+}
 var builder = WebApplication.CreateBuilder(args);
 ProductionHostingSecurity.AddSecretFiles(builder.Configuration);
 using var hostingSecurity = ProductionHostingSecurity.Configure(builder, "pocketrankings-player-profile");
@@ -102,7 +107,10 @@ _ = app.Services.GetRequiredService<PrivacyReceiptSigner>();
 if (hostingSecurity is not null) ProductionHostingSecurity.VerifyKeyRing(app.Services);
 if (app.Services.GetRequiredService<TournamentProjectionReceiverOptions>().Enabled && string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("Tournament projection receiving requires the isolated Player Profile PostgreSQL database.");
-if (app.Services.GetService<PostgresSchemaInitializer>() is { } schema) await schema.InitializeAsync(app.Lifetime.ApplicationStopping);
+if (!app.Environment.IsDevelopment())
+    await DatabaseRoleSecurity.VerifyRuntimeAsync(connectionString!);
+else if (app.Services.GetService<PostgresSchemaInitializer>() is { } schema)
+    await schema.InitializeAsync(app.Lifetime.ApplicationStopping);
 
 app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
