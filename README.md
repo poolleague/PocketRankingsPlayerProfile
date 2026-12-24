@@ -1,5 +1,7 @@
 # Pocket Rankings — Player Profile
 
+Runtime and test projects target .NET 10 LTS. The repository pins the .NET 10 SDK feature line in `global.json`; the official .NET 10 container can build the product without a host SDK installation.
+
 An amateur-first home for pool-player biographies, informal accomplishments, and verified results projected from separately operated Pocket Rankings League and Tournament products.
 
 ## Current shape

@@ -1,5 +1,5 @@
 # Version
 
-Current repository version: **0.8.0-development**
+Current repository version: **0.8.1-development**
 
 This is a launch foundation, not a Production release. No DNS, release tag, GitHub Release, or deployed Production version exists yet.
