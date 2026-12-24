@@ -7,7 +7,7 @@ internal static class DatabaseRoleSecurity
 {
     internal const string RuntimeRole = "pocketrankings_runtime";
     internal const string MigrationRole = "pocketrankings_migrator";
-    internal const string Version = "0.8.0";
+    internal const string Version = "0.8.1";
     private const string Product = "PocketRankingsPlayerProfile";
 
     // Only the one-shot migration command mounts this file. Runtime never receives a schema-owner connection.
